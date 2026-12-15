@@ -1,0 +1,8 @@
+services:
+  minio:
+    image: bitnamilegacy/minio:latest
+    entrypoint: ["/opt/bitnami/minio/bin/minio"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9000/minio/health/live"]
+  create-bucket:
+    image: bitnamilegacy/minio-client:latest
