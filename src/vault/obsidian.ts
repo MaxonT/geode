@@ -45,10 +45,10 @@ export function createObsidianLocalWriter(adapter: DataAdapter): LocalWriter {
       }
       // A pulled deletion is moved to trash, never hard removed.
       const trashed = await adapter.trashSystem(normalized);
-      if (trashed) {
-        return;
+      if (!trashed) {
+        await adapter.trashLocal(normalized);
       }
-      await adapter.trashLocal(normalized);
+      await removeEmptyParents(adapter, normalized);
     },
     renameFile: async (path, newPath) => {
       const normalizedOld = normalizePath(path);
@@ -213,6 +213,34 @@ async function installStaged(
       throw err;
     }
     await replaceViaAside(adapter, tempPath, path);
+  }
+}
+
+// removeEmptyParents removes only folders emptied by a pulled deletion, never their contents.
+async function removeEmptyParents(adapter: DataAdapter, path: string): Promise<void> {
+  let slash = path.lastIndexOf("/");
+  while (slash !== -1) {
+    const dir = path.slice(0, slash);
+    if (!(await adapter.exists(dir))) {
+      return;
+    }
+    const entries = await adapter.list(dir);
+    if (entries.files.length > 0 || entries.folders.length > 0) {
+      return;
+    }
+    try {
+      await adapter.rmdir(dir, false);
+    } catch (err) {
+      if (!(await adapter.exists(dir))) {
+        return;
+      }
+      const current = await adapter.list(dir);
+      if (current.files.length > 0 || current.folders.length > 0) {
+        return;
+      }
+      throw err;
+    }
+    slash = dir.lastIndexOf("/");
   }
 }
 
