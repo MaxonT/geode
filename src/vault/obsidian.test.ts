@@ -397,6 +397,31 @@ test("createObsidianLocalWriter: a file created during folder cleanup survives",
   }
 });
 
+test("createObsidianLocalWriter: cleanup errors do not undo a trashed deletion", async () => {
+  for (const operation of ["list", "rmdir"] as const) {
+    const root = mkdtempSync(join(tmpdir(), "geode-folders-"));
+    try {
+      mkdirSync(join(root, "notes"));
+      writeFileSync(join(root, "notes", "old.md"), "old");
+      const { adapter } = nodeVault(root);
+      adapter[operation] = async () => {
+        throw new Error(`denied ${operation}`);
+      };
+      const warnings: string[] = [];
+
+      await createObsidianLocalWriter(adapter, (message) => warnings.push(message)).deleteFile(
+        "notes/old.md",
+      );
+
+      assert.equal(existsSync(join(root, ".trash", "notes", "old.md")), true);
+      assert.equal(existsSync(join(root, "notes")), true);
+      assert.match(warnings[0], new RegExp(`denied ${operation}`));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 test("createObsidianStore: a missing state file reads back as empty", async () => {
   const store = createObsidianStore(fakeAdapter(), STATE_PATH, DEFAULT_SETTINGS);
 

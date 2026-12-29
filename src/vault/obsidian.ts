@@ -15,7 +15,10 @@ import {
 // createObsidianLocalWriter returns a LocalWriter that applies pulled remote changes through the
 // low level data adapter rather than the Vault API, since a newly pulled path has no TFile yet.
 // docs/technical_plugin.md covers staging, atomic installs, and the rename aside fallback.
-export function createObsidianLocalWriter(adapter: DataAdapter): LocalWriter {
+export function createObsidianLocalWriter(
+  adapter: DataAdapter,
+  warn: (message: string) => void = console.warn,
+): LocalWriter {
   return {
     stageFile: async (path, data, mode) => {
       const normalized = normalizePath(path);
@@ -48,7 +51,12 @@ export function createObsidianLocalWriter(adapter: DataAdapter): LocalWriter {
       if (!trashed) {
         await adapter.trashLocal(normalized);
       }
-      await removeEmptyParents(adapter, normalized);
+      try {
+        await removeEmptyParents(adapter, normalized);
+      } catch (err) {
+        // The file is already in trash: report cleanup separately from the completed deletion.
+        warn(`sync: could not remove empty folders for ${normalized}: ${err}`);
+      }
     },
     renameFile: async (path, newPath) => {
       const normalizedOld = normalizePath(path);
